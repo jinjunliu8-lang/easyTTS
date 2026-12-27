@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "GPT点读机",
-  "version": "1.0.18",
+  "version": "1.0.19",
   "description": "选中 ChatGPT 网页上的英文单词或句子，点击即可本地朗读。",
   "host_permissions": [
     "http://127.0.0.1/*"
