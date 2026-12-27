@@ -39,22 +39,24 @@
       button:hover { opacity: .65; }
       button:active { transform: scale(.93); }
       button:focus-visible { outline: 1px solid #ffcb78; outline-offset: 2px; }
-      svg { width: 25px; height: 25px; animation: icon-enter 130ms ease-out; }
+      svg { width: 24px; height: 24px; }
+      .eye-motion { transform-origin: center; transform: scaleY(var(--eye-scale, 1)); }
       .eyes { transform-box: fill-box; transform-origin: center;
         animation: blink 4.2s ease-in-out infinite; }
       button[data-phase="loading"] .eyes { animation: thinking 750ms ease-in-out infinite alternate; }
       button[data-phase="playing"] .eyes { animation: blink 2.8s ease-in-out infinite; }
+      button[data-phase="paused"] .eyes { animation: none; opacity: .78; }
       @keyframes blink {
         0%, 90%, 100% { transform: scaleY(1); }
         94% { transform: scaleY(.2); }
       }
       @keyframes thinking { from { opacity: .35; } to { opacity: 1; } }
-      @keyframes icon-enter { from { opacity: .45; transform: scale(.88); } }
       @media (prefers-reduced-motion: reduce) {
         :host, :host([data-visible]) { --lift: 0px; transition: none; }
         button, .timeline, .timeline[hidden] { transition: none; }
         button:active { transform: none; }
-        svg, button[data-phase] .eyes { animation: none; }
+        .eye-motion { transform: none; }
+        button[data-phase] .eyes { animation: none; }
       }
       output { position: absolute; right: 0; top: 37px; width: max-content; max-width: 240px;
         padding: 7px 9px; background: #202123; color: white; border-radius: 6px;
@@ -63,7 +65,16 @@
       output:empty { display: none; }
     </style>
     <div class="controls">
-      <button type="button"></button>
+      <button type="button">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <g class="eye-motion">
+            <g class="eyes" fill="#ffc36b">
+              <rect x="6.5" y="8.75" width="3.5" height="6.5" rx="1.75"/>
+              <rect x="14" y="8.75" width="3.5" height="6.5" rx="1.75"/>
+            </g>
+          </g>
+        </svg>
+      </button>
       <div class="timeline" hidden inert>
         <div class="bars" aria-hidden="true"></div>
         <input type="range" aria-label="朗读进度" min="0" max="1" step="0.01" value="0">
@@ -75,26 +86,11 @@
   const bars = Array.from({ length: 17 }, () => document.createElement("i"));
   shadow.querySelector(".bars").append(...bars);
   const status = shadow.querySelector("output");
-  const orb = `
-    <defs>
-      <radialGradient id="orb-color" cx="34%" cy="26%" r="75%">
-        <stop stop-color="#ffdc96"/>
-        <stop offset="1" stop-color="#ffad55"/>
-      </radialGradient>
-    </defs>
-    <path class="orb" fill="url(#orb-color)"
-      d="M12 2.7a9.3 9.3 0 1 1 0 18.6 9.3 9.3 0 1 1 0-18.6Z"/>`;
-  const eyes = `<g class="eyes" fill="#2c2120">
-    <rect x="8.05" y="10.05" width="2.15" height="3.9" rx="1.075"/>
-    <rect x="13.8" y="10.05" width="2.15" height="3.9" rx="1.075"/>
-  </g>`;
-  const play = '<path d="M10.6 8.8a.45.45 0 0 0-.7.37v5.66a.45.45 0 0 0 .7.37l4.2-2.83a.45.45 0 0 0 0-.74Z" fill="#2c2120"/>';
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let context;
   let analyser;
   let waveform;
-  let ripple = 0;
-  let outline;
+  let eyeScale = 1;
   let source;
   let buffer;
   let offset = 0;
@@ -121,11 +117,9 @@
     }[next];
     button.title = label;
     button.setAttribute("aria-label", label);
-    ripple = 0;
+    eyeScale = 1;
+    button.style.removeProperty("--eye-scale");
     for (const bar of bars) bar.style.removeProperty("--pulse");
-    button.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24">
-      ${orb}${next === "paused" ? play : eyes}</svg>`;
-    outline = button.querySelector(".orb");
   }
 
   function position() {
@@ -149,31 +143,18 @@
     playedBars = count;
   }
 
-  function orbOutline(amount, time) {
-    const points = Array.from({ length: 16 }, (_, index) => {
-      const angle = index * Math.PI / 8;
-      const radius = 9.3 + amount * (
-        .45 + .9 * Math.sin(3 * angle + time * 4) + .35 * Math.cos(5 * angle - time * 3)
-      );
-      return [12 + radius * Math.cos(angle), 12 + radius * Math.sin(angle)];
-    });
-    const midpoint = ([x1, y1], [x2, y2]) =>
-      `${((x1 + x2) / 2).toFixed(2)} ${((y1 + y2) / 2).toFixed(2)}`;
-    const curves = points.map((point, index) =>
-      `Q${point.map(value => value.toFixed(2)).join(" ")} ${midpoint(point, points[(index + 1) % points.length])}`
-    );
-    return `M${midpoint(points.at(-1), points[0])}${curves.join("")}Z`;
-  }
-
   function animatePlayback() {
     if (hasProgress) updateProgress();
     if (!reduceMotion.matches) {
       analyser.getFloatTimeDomainData(waveform);
       let energy = 0;
       for (const sample of waveform) energy += sample * sample;
-      const target = Math.min(1.6, Math.sqrt(energy / waveform.length) * 16);
-      ripple += (target - ripple) * (target > ripple ? .63 : .31);
-      outline.setAttribute("d", orbOutline(ripple, context.currentTime));
+      const target = 1 + Math.min(.4, Math.sqrt(energy / waveform.length) * 2.8);
+      eyeScale += (target - eyeScale) * (target > eyeScale ? .56 : .22);
+      const scale = eyeScale.toFixed(2);
+      if (button.style.getPropertyValue("--eye-scale") !== scale) {
+        button.style.setProperty("--eye-scale", scale);
+      }
       if (hasProgress) {
         const samplesPerBar = Math.floor(waveform.length / bars.length);
         bars.forEach((bar, index) => {
