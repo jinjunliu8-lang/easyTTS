@@ -10,7 +10,7 @@
         transition: opacity 135ms ease, transform 180ms ease, visibility 0s linear 180ms; }
       :host([data-visible]) { --lift: 0px; opacity: 1; visibility: visible;
         pointer-events: auto; transition-delay: 0s; }
-      .controls { display: flex; align-items: center;
+      .controls { display: flex; align-items: center; contain: layout style;
         box-sizing: border-box; height: 34px; padding-inline: 4px;
         background: linear-gradient(145deg, #29272e, #17161b);
         border: 1px solid #514a56; border-radius: 999px;
@@ -98,6 +98,7 @@
   let resumeAfterDrag = false;
   let scrubPointer = null;
   let hasProgress = false;
+  let playedBars = 0;
   let selected = "";
   let phase = "idle";
   let generation = 0;
@@ -126,13 +127,21 @@
     return source ? Math.min(buffer.duration, offset + context.currentTime - started) : offset;
   }
 
+  function setTimelineVisible(visible) {
+    timeline.inert = !visible;
+    timeline.hidden = !visible;
+  }
+
   function updateProgress() {
     const seconds = position();
-    progress.value = String(seconds);
-    const fraction = seconds / Number(progress.max);
-    bars.forEach((bar, index) => {
-      bar.toggleAttribute("data-played", (index + .5) / bars.length <= fraction);
-    });
+    if (Math.abs(progress.valueAsNumber - seconds) >= .01) {
+      progress.valueAsNumber = seconds;
+    }
+    const count = Math.round(seconds / Number(progress.max) * bars.length);
+    for (let index = Math.min(playedBars, count); index < Math.max(playedBars, count); index++) {
+      bars[index].toggleAttribute("data-played", index < count);
+    }
+    playedBars = count;
   }
 
   function orbOutline(amount, time) {
@@ -168,7 +177,8 @@
           for (let sample = start; sample < start + samplesPerBar; sample++) {
             peak = Math.max(peak, Math.abs(waveform[sample]));
           }
-          bar.style.setProperty("--pulse", (1 + Math.min(3.3, peak * 10)).toFixed(2));
+          const pulse = (1 + Math.min(3.3, peak * 10)).toFixed(2);
+          if (bar.style.getPropertyValue("--pulse") !== pulse) bar.style.setProperty("--pulse", pulse);
         });
       }
     }
@@ -194,14 +204,14 @@
     hasProgress = false;
     scrubPointer = null;
     resumeAfterDrag = false;
-    timeline.inert = true;
-    timeline.hidden = true;
-    progress.value = "0";
+    setTimelineVisible(false);
+    updateProgress();
     render("idle");
   }
 
   function playFromOffset() {
     if (offset >= buffer.duration) offset = 0;
+    if (hasProgress) setTimelineVisible(true);
     source = context.createBufferSource();
     source.buffer = buffer;
     source.connect(analyser);
@@ -209,7 +219,8 @@
       source.disconnect();
       source = null;
       cancelAnimationFrame(playbackFrame);
-      offset = hasProgress ? buffer.duration : 0;
+      offset = 0;
+      setTimelineVisible(false);
       updateProgress();
       render("idle");
     };
@@ -231,9 +242,8 @@
     stopSource();
     offset = Math.min(buffer.duration, Math.max(0, seconds));
     updateProgress();
-    if (offset >= buffer.duration) render("idle");
-    else if (wasPlaying) playFromOffset();
-    else render("paused");
+    if (wasPlaying && offset < buffer.duration) playFromOffset();
+    else if (phase !== "paused") render("paused");
   }
 
   function scrubAt(event) {
@@ -338,12 +348,7 @@
       buffer = decoded;
       const words = selected.match(/[A-Za-z]+(?:['’‑-][A-Za-z]+)*/g) ?? [];
       hasProgress = words.length > 1;
-      if (hasProgress) {
-        progress.max = String(buffer.duration);
-        timeline.hidden = false;
-        timeline.inert = false;
-        update();
-      }
+      if (hasProgress) progress.max = String(buffer.duration);
       playFromOffset();
     } catch (error) {
       if (current !== generation) return;
