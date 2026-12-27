@@ -4,24 +4,32 @@
   shadow.innerHTML = `
     <style>
       :host { all: initial; position: fixed; z-index: 2147483647;
-        opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(3px);
-        transition: opacity 120ms ease, transform 140ms ease, visibility 0s linear 140ms; }
-      :host([data-visible]) { opacity: 1; visibility: visible; pointer-events: auto;
-        transform: translateY(0); transition-delay: 0s; }
-      .controls { display: flex; align-items: center; gap: 5px;
-        box-sizing: border-box; height: 32px; padding-inline: 3px;
-        background: #242326; border: 1px solid #454044; border-radius: 999px; }
-      .controls:has(.timeline:not([hidden])) { padding-inline-end: 9px; }
-      .timeline { position: relative; display: grid; align-items: center; width: 94px; height: 28px; }
-      .timeline[hidden] { display: none; }
+        --lift: 4px; left: var(--anchor, 4px);
+        opacity: 0; visibility: hidden; pointer-events: none;
+        transform: translate(max(-100%, calc(4px - var(--anchor, 4px))), var(--lift));
+        transition: opacity 135ms ease, transform 180ms ease, visibility 0s linear 180ms; }
+      :host([data-visible]) { --lift: 0px; opacity: 1; visibility: visible;
+        pointer-events: auto; transition-delay: 0s; }
+      .controls { display: flex; align-items: center;
+        box-sizing: border-box; height: 34px; padding-inline: 4px;
+        background: linear-gradient(145deg, #29272e, #17161b);
+        border: 1px solid #514a56; border-radius: 999px;
+        box-shadow: 0 3px 9px #16131c35; }
+      .timeline { position: relative; display: grid; align-items: center;
+        width: 104px; height: 26px; margin-inline: 5px 7px; opacity: 1;
+        overflow: hidden;
+        transition: width 280ms cubic-bezier(.2,.8,.25,1), margin 280ms cubic-bezier(.2,.8,.25,1),
+          opacity 160ms ease 45ms, visibility 0s; }
+      .timeline[hidden] { width: 0; margin-inline: 0; opacity: 0; visibility: hidden;
+        transition-delay: 0s, 0s, 0s, 280ms; }
       .timeline:focus-within { outline: 1px solid #ffcb78; outline-offset: 1px; border-radius: 5px; }
-      .bars { display: flex; align-items: center; justify-content: space-between; }
+      .bars { display: flex; align-items: center; justify-content: space-between; min-width: 104px; }
       .bars i { width: 2px; height: 3px; border-radius: 2px; background: #ac8050;
         transform: scaleY(var(--pulse, 1)); }
       .bars i[data-played] { background: #ffc36b; }
       input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0;
         opacity: 0; cursor: pointer; touch-action: none; }
-      button { width: 27px; height: 30px; padding: 0; display: grid; place-items: center;
+      button { flex: 0 0 28px; width: 28px; height: 28px; padding: 0; display: grid; place-items: center;
         border: 0; background: transparent; cursor: pointer;
         transition: opacity 120ms ease, transform 110ms ease; }
       button:hover { opacity: .65; }
@@ -39,7 +47,8 @@
       @keyframes thinking { from { opacity: .35; } to { opacity: 1; } }
       @keyframes icon-enter { from { opacity: .45; transform: scale(.88); } }
       @media (prefers-reduced-motion: reduce) {
-        :host, :host([data-visible]), button { transition: none; transform: none; }
+        :host, :host([data-visible]) { --lift: 0px; transition: none; }
+        button, .timeline, .timeline[hidden] { transition: none; }
         button:active { transform: none; }
         svg, button[data-phase] .eyes { animation: none; }
       }
@@ -50,7 +59,7 @@
     </style>
     <div class="controls">
       <button type="button"></button>
-      <div class="timeline" hidden>
+      <div class="timeline" hidden inert>
         <div class="bars" aria-hidden="true"></div>
         <input type="range" aria-label="朗读进度" min="0" max="1" step="0.01" value="0">
       </div>
@@ -185,6 +194,7 @@
     hasProgress = false;
     scrubPointer = null;
     resumeAfterDrag = false;
+    timeline.inert = true;
     timeline.hidden = true;
     progress.value = "0";
     render("idle");
@@ -278,11 +288,10 @@
     }
     host.toggleAttribute("data-visible", Boolean(next));
     if (!next) return;
-    const width = host.offsetWidth;
-    const above = rect.top - 37;
+    const above = rect.top - 39;
     const top = above >= 4 ? above : rect.bottom + 5;
-    host.style.top = Math.max(4, Math.min(top, innerHeight - 36)) + "px";
-    host.style.left = Math.max(4, Math.min(rect.right - width, innerWidth - width - 4)) + "px";
+    host.style.top = Math.max(4, Math.min(top, innerHeight - 38)) + "px";
+    host.style.setProperty("--anchor", Math.max(4, Math.min(rect.right, innerWidth - 4)) + "px");
   }
 
   function schedule() {
@@ -332,6 +341,7 @@
       if (hasProgress) {
         progress.max = String(buffer.duration);
         timeline.hidden = false;
+        timeline.inert = false;
         update();
       }
       playFromOffset();
