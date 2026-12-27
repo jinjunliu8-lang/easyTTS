@@ -1,6 +1,10 @@
 (() => {
   const host = document.createElement("easytts-control");
   const shadow = host.attachShadow({ mode: "open" });
+  const capsuleHeight = 34;
+  const expandedWidth = 154;
+  const gap = 9;
+  const viewportInset = 4;
   shadow.innerHTML = `
     <style>
       :host { all: initial; position: fixed; z-index: 2147483647;
@@ -11,7 +15,7 @@
       :host([data-visible]) { --lift: 0px; opacity: 1; visibility: visible;
         pointer-events: auto; transition-delay: 0s; }
       .controls { display: flex; align-items: center; contain: layout style;
-        box-sizing: border-box; height: 34px; padding-inline: 4px;
+        box-sizing: border-box; height: ${capsuleHeight}px; padding-inline: 4px;
         background: linear-gradient(145deg, #29272e, #17161b);
         border: 1px solid #514a56; border-radius: 999px;
         box-shadow: 0 3px 9px #16131c35; }
@@ -55,6 +59,7 @@
       output { position: absolute; right: 0; top: 37px; width: max-content; max-width: 240px;
         padding: 7px 9px; background: #202123; color: white; border-radius: 6px;
         font: 12px/1.4 system-ui, sans-serif; }
+      :host([data-placement="above"]) output { top: auto; bottom: 39px; }
       output:empty { display: none; }
     </style>
     <div class="controls">
@@ -277,6 +282,42 @@
     if (hasProgress) seek(Number(progress.value));
   });
 
+  function placeCapsule(rects) {
+    // Use the complete visible selection and the expanded player footprint.
+    const firstTop = Math.min(...rects.map(rect => rect.top));
+    const lastBottom = Math.max(...rects.map(rect => rect.bottom));
+    const firstLeft = Math.min(...rects.map(rect => rect.left));
+    const lastRight = Math.max(...rects.map(rect => rect.right));
+    const last = rects.at(-1);
+    const rightEdge = innerWidth - viewportInset;
+    const bottomEdge = innerHeight - viewportInset;
+    const above = firstTop - gap - capsuleHeight;
+    const below = lastBottom + gap;
+    let anchor = Math.min(Math.max(last.right, viewportInset), rightEdge);
+    let top = above;
+    let placement = "above";
+
+    if (above < viewportInset) {
+      if (below + capsuleHeight <= bottomEdge) {
+        top = below;
+        placement = "below";
+      } else {
+        top = Math.max(viewportInset, Math.min(last.top, bottomEdge - capsuleHeight));
+        placement = "side";
+        const leftAnchor = firstLeft - gap;
+        const rightAnchor = lastRight + gap + expandedWidth;
+        if (leftAnchor >= viewportInset + expandedWidth) anchor = leftAnchor;
+        else if (rightAnchor <= rightEdge) anchor = rightAnchor;
+        else return false;
+      }
+    }
+
+    host.dataset.placement = placement;
+    host.style.top = top + "px";
+    host.style.setProperty("--anchor", anchor + "px");
+    return true;
+  }
+
   function update() {
     if (dragging) return;
     const selection = window.getSelection();
@@ -288,20 +329,14 @@
     const visible = rects && Array.from(rects).filter(r =>
       r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight &&
       r.right > 0 && r.left < innerWidth);
-    const rect = visible?.at(-1);
-    const eligible = rect && /[A-Za-z]/.test(text) && !element?.closest("input, textarea, [contenteditable]:not([contenteditable=false])");
+    const eligible = visible?.length && /[A-Za-z]/.test(text) && !element?.closest("input, textarea, [contenteditable]:not([contenteditable=false])");
     const next = eligible ? text : "";
     if (next !== selected) {
       selected = next;
       cancel();
       status.textContent = "";
     }
-    host.toggleAttribute("data-visible", Boolean(next));
-    if (!next) return;
-    const above = rect.top - 39;
-    const top = above >= 4 ? above : rect.bottom + 5;
-    host.style.top = Math.max(4, Math.min(top, innerHeight - 38)) + "px";
-    host.style.setProperty("--anchor", Math.max(4, Math.min(rect.right, innerWidth - 4)) + "px");
+    host.toggleAttribute("data-visible", Boolean(next) && placeCapsule(visible));
   }
 
   function schedule() {
