@@ -41,22 +41,36 @@
       button:focus-visible { outline: 1px solid #ffcb78; outline-offset: 2px; }
       svg { width: 24px; height: 24px; }
       .eye-motion { transform-origin: center; transform: scaleY(var(--eye-scale, 1)); }
-      .eyes { transform-box: fill-box; transform-origin: center;
-        animation: blink 4.2s ease-in-out infinite; }
-      button[data-phase="loading"] .eyes { animation: thinking 750ms ease-in-out infinite alternate; }
-      button[data-phase="playing"] .eyes { animation: blink 2.8s ease-in-out infinite; }
-      button[data-phase="paused"] .eyes { animation: none; opacity: .78; }
+      .expression { transform-origin: center; transition: transform 170ms ease-out; }
+      button[data-phase="idle"]:hover .expression { transform: translateY(-1px) rotate(-7deg); }
+      .eyes { transform-box: fill-box; transform-origin: center; }
+      .eyes path { transition: d 210ms cubic-bezier(.2,.8,.25,1); }
+      button[data-phase="idle"] .eyes { animation: blink 5.1s ease-in-out infinite; }
+      button[data-phase="loading"] .eyes path { animation: thinking 680ms ease-in-out infinite alternate; }
+      button[data-phase="loading"] .eyes path:nth-child(2) { animation-delay: -280ms; }
+      button[data-phase="playing"] .eyes path:first-child {
+        d: path("M8 5 L9.6 5 Q10.5 5 10.5 6 L10.5 18 Q10.5 19 9.6 19 L8 19 Q7 19 7 18 L7 6 Q7 5 8 5 Z"); }
+      button[data-phase="playing"] .eyes path:last-child {
+        d: path("M14.4 5 L16 5 Q17 5 17 6 L17 18 Q17 19 16 19 L14.4 19 Q13.5 19 13.5 18 L13.5 6 Q13.5 5 14.4 5 Z"); }
+      button[data-phase="paused"] .eyes path:first-child {
+        d: path("M9 5.6 L9 5.6 Q9.4 5.4 10 5.8 L13.4 8 Q13.4 12 13.4 16 L10 18.2 Q8.4 19.2 8.4 17.5 L8.4 6.5 Q8.4 5.8 9 5.6 Z"); }
+      button[data-phase="paused"] .eyes path:last-child {
+        d: path("M13.1 7.8 L13.1 7.8 Q13.2 7.8 13.3 7.9 L18 11 Q19.4 12 18 13 L13.3 16.1 Q13.2 16.2 13.1 16.2 L13.1 8 Q13.1 7.8 13.1 7.8 Z"); }
+      button[data-word-stop] .eyes path:first-child {
+        d: path("M8.5 6 L12.2 6 Q12.2 6 12.2 6.1 L12.2 17.9 Q12.2 18 12.2 18 L8.5 18 Q6 18 6 15.5 L6 8.5 Q6 6 8.5 6 Z"); }
+      button[data-word-stop] .eyes path:last-child {
+        d: path("M11.8 6 L15.5 6 Q18 6 18 8.5 L18 15.5 Q18 18 15.5 18 L11.8 18 Q11.8 18 11.8 17.9 L11.8 6.1 Q11.8 6 11.8 6 Z"); }
       @keyframes blink {
-        0%, 90%, 100% { transform: scaleY(1); }
-        94% { transform: scaleY(.2); }
+        0%, 78%, 85%, 92%, 100% { transform: scaleY(1); }
+        81%, 88% { transform: scaleY(.16); }
       }
-      @keyframes thinking { from { opacity: .35; } to { opacity: 1; } }
+      @keyframes thinking { from { opacity: .42; } to { opacity: 1; } }
       @media (prefers-reduced-motion: reduce) {
         :host, :host([data-visible]) { --lift: 0px; transition: none; }
-        button, .timeline, .timeline[hidden] { transition: none; }
+        button, .timeline, .timeline[hidden], .expression, .eyes path { transition: none; }
         button:active { transform: none; }
-        .eye-motion { transform: none; }
-        button[data-phase] .eyes { animation: none; }
+        .eye-motion, button[data-phase="idle"]:hover .expression { transform: none; }
+        button[data-phase] .eyes, button[data-phase] .eyes path { animation: none; }
       }
       output { position: absolute; right: 0; top: 37px; width: max-content; max-width: 240px;
         padding: 7px 9px; background: #202123; color: white; border-radius: 6px;
@@ -68,9 +82,11 @@
       <button type="button">
         <svg aria-hidden="true" viewBox="0 0 24 24">
           <g class="eye-motion">
-            <g class="eyes" fill="#ffc36b">
-              <rect x="6.5" y="8.75" width="3.5" height="6.5" rx="1.75"/>
-              <rect x="14" y="8.75" width="3.5" height="6.5" rx="1.75"/>
+            <g class="expression">
+              <g class="eyes" fill="#ffc36b">
+                <path d="M8.25 8.2 L8.25 8.2 Q10 8.2 10 10 L10 13.3 Q10 15 8.25 15 L8.25 15 Q6.5 15 6.5 13.3 L6.5 10 Q6.5 8.2 8.25 8.2 Z"/>
+                <path d="M15.75 8.65 L15.75 8.65 Q17.5 8.65 17.5 10.4 L17.5 13.4 Q17.5 15.15 15.75 15.15 L15.75 15.15 Q14 15.15 14 13.4 L14 10.4 Q14 8.65 15.75 8.65 Z"/>
+              </g>
             </g>
           </g>
         </svg>
@@ -109,6 +125,7 @@
   function render(next) {
     phase = next;
     button.dataset.phase = next;
+    button.toggleAttribute("data-word-stop", next === "playing" && !hasProgress);
     const label = {
       idle: "朗读选中的英文",
       loading: "取消朗读",
