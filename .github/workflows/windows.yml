@@ -1,0 +1,50 @@
+name: Windows TTS smoke test
+
+on:
+  push:
+    paths:
+      - 'start-windows.cmd'
+      - 'server.py'
+      - '.github/workflows/windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-tts:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Verify clean startup and English synthesis
+        shell: pwsh
+        run: |
+          $stdout = Join-Path $env:RUNNER_TEMP 'easytts-stdout.log'
+          $stderr = Join-Path $env:RUNNER_TEMP 'easytts-stderr.log'
+          $server = Start-Process cmd.exe -ArgumentList '/d /c start-windows.cmd --no-pause' -WorkingDirectory $PWD -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+          try {
+            $deadline = (Get-Date).AddMinutes(5)
+            do {
+              if ($server.HasExited) { throw "Launcher exited with code $($server.ExitCode)" }
+              try {
+                $ready = (Invoke-RestMethod -Uri 'http://127.0.0.1:8765/health' -TimeoutSec 2).ready
+              } catch {
+                Start-Sleep -Seconds 2
+              }
+            } until ($ready -or (Get-Date) -ge $deadline)
+            if (!$ready) { throw 'Server startup timed out' }
+
+            foreach ($phrase in 'attitude', 'You can start with a short sentence.') {
+              $audioPath = Join-Path $env:RUNNER_TEMP 'easytts-smoke.wav'
+              Invoke-WebRequest -Uri 'http://127.0.0.1:8765/speak' -Method Post -ContentType 'application/json' -Headers @{ 'X-EasyTTS' = '1' } -Body (@{text=$phrase} | ConvertTo-Json -Compress) -OutFile $audioPath -TimeoutSec 25
+              $audio = [IO.File]::ReadAllBytes($audioPath)
+              if ($audio.Length -le 44 -or [Text.Encoding]::ASCII.GetString($audio, 0, 4) -ne 'RIFF' -or [Text.Encoding]::ASCII.GetString($audio, 8, 4) -ne 'WAVE') {
+                throw "Invalid WAV for $phrase"
+              }
+            }
+          } finally {
+            if (!$server.HasExited) { taskkill.exe /PID $server.Id /T /F }
+            Get-Content $stdout, $stderr
+          }
